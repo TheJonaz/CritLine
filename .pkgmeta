@@ -14,4 +14,5 @@ ignore:
   - media
   - dist
   - build.sh
+  - tools
   - "*.zip"

@@ -665,6 +665,10 @@ function filters:SpellPassesFilters(tree, spellName, spellID, isPeriodic, destGU
 end
 
 -- WoW: Forever port: the target checks of SpellPassesFilters, for hits read from UNIT_COMBAT
+function filters:IsExcludedSpell(spellID, spellName)
+	return excludedSpells[spellID] or excludedSpells[spellName]
+end
+
 function filters:TargetPassesFilters(tree, spellID, destGUID, destName, targetLevel)
 	if targetLevel == -1 and self.profile.ignoreOutdoorBosses then
 		addon:Debug(format("Skipped %s. Target is a boss outside of a raid.", destName))
