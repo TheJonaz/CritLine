@@ -88,7 +88,8 @@ heal from that event.
   `Logs/WoWCombatLog-*.txt` when you type `/combatlog`, with the spell ID, amount and crit flag of
   every hit (checked on build 70862). `tools/critline_log.py` reads those files outside the game:
   - `critline_log.py live` follows the newest file and prints each new record a few seconds after
-    the hit. CritLine's saved records (as of the last `/reload` or logout) are the baseline.
+    the hit. CritLine's saved records (as of the last `/reload` or logout) are the baseline. It also
+    rewrites the import addon (below) at most every 5 seconds while new best hits come in.
   - `critline_log.py import` writes the best hits per spell and target to the generated addon
     `Critline_LogImport`. At login or `/reload` CritLine replays them through the same spell ID,
     spell mapping, PvE/PvP, vulnerability and target filters as the combat log handler, without a
