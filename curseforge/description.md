@@ -12,8 +12,24 @@
 
 ## How it works on WoW: Forever
 
-WoW: Forever has the same addon restrictions as Midnight, so **addons can't read the combat log**. Without
-the combat log the game doesn't tell addons which spell hit, so this port changes how records are made:
+WoW: Forever has the same addon restrictions as Midnight, so **addons can't read the combat log**. There are
+two ways to get records:
+
+### Exact records from the combat log file (recommended)
+
+The game still writes your full combat log to a file. The free helper script **critline_log.py** reads it and
+hands CritLine the exact spell, amount and crit of every hit, also in groups and dungeons. It needs Python 3.
+**[Download and setup guide](https://github.com/TheJonaz/CritLine/blob/master/tools/README.md)**.
+
+Run `python critline_log.py live` while you play, and type `/reload` in game to bring the new records in.
+CritLine turns the combat log file on for you when you log in.
+
+### In game, without the script
+
+Since WoW: Forever 1.60.1 the game hides hit amounts from addons in combat. CritLine then reads the game's
+damage meter after each fight. When a spell was cast only once in the fight, its damage is that one hit, and it
+is recorded (Auto Attack when it swung once). Spells cast several times, channelled spells, DoTs and procs are
+skipped, so records build up slowly this way. On clients where hit amounts are still shown:
 
 - Hits are read from your **target's combat events** (and heals on yourself).
 - Records are kept **per damage school**: Physical, Fire, Frost, Shadow, mixed schools such as Shadowflame,
@@ -73,8 +89,8 @@ wrong spell. Your pet's records stay per school.
 
 ## Known limitations
 
-- The game no longer tells addons which spell hit. Records are per school, unless you turn on the
-  optional per-spell guess, which can credit a hit to the wrong spell.
+- In game, without the combat log file script, records build up slowly: only spells that hit once in a fight
+  are recorded. The script has no such limit.
 - Your pet's hits go in the pet tab when your pet attacks your target and you don't. While you attack too,
   the pet's hits and DoT ticks count as your own.
 - Aura filters and the split between direct hits and ticks only work with the combat log.

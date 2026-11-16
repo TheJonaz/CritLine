@@ -21,9 +21,29 @@ import re
 import sys
 import time
 
-DEFAULT_WOW = os.path.expanduser("~/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft")
 DEFAULT_CLIENT = "_forever_"
 IMPORT_ADDON = "Critline_LogImport"
+
+# where World of Warcraft is usually installed: Windows, macOS, and Wine/Lutris on Linux
+WOW_CANDIDATES = [
+    r"C:\Program Files (x86)\World of Warcraft",
+    r"C:\Program Files\World of Warcraft",
+    "/Applications/World of Warcraft",
+    "~/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft",
+    "~/Games/battle-net/drive_c/Program Files (x86)/World of Warcraft",
+    "~/.wine/drive_c/Program Files (x86)/World of Warcraft",
+]
+
+
+def find_wow():
+    """The first World of Warcraft folder that exists, or the platform's usual one."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates = [here, os.path.dirname(here)] + [os.path.expanduser(c) for c in WOW_CANDIDATES]
+    for path in candidates:
+        if os.path.isdir(os.path.join(path, DEFAULT_CLIENT)):
+            return path
+    return os.path.expanduser(WOW_CANDIDATES[0] if sys.platform == "win32" else WOW_CANDIDATES[3])
+
 
 # combat log unit flags (same as COMBATLOG_OBJECT_*)
 AFFILIATION_MINE = 0x1
@@ -452,7 +472,7 @@ def cmd_live(args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--wow", default=DEFAULT_WOW, help="World of Warcraft folder (default: %(default)s)")
+    ap.add_argument("--wow", default=find_wow(), help="World of Warcraft folder (default: %(default)s)")
     ap.add_argument("--client", default=DEFAULT_CLIENT, help="game client folder (default: %(default)s)")
     sub = ap.add_subparsers(dest="command", required=True)
     sub.add_parser("import", help="write the best hits from all combat logs to the Critline_LogImport addon")
@@ -462,6 +482,11 @@ def main():
     live.add_argument("--no-import", action="store_true", help="don't keep the Critline_LogImport addon up to date")
     live.add_argument("--no-color", action="store_true")
     args = ap.parse_args()
+    if not os.path.isdir(os.path.join(args.wow, args.client)):
+        sys.exit(f"No {args.client} folder in {args.wow}. Give your World of Warcraft folder with --wow, for example:\n"
+                 f'  python critline_log.py --wow "D:\\Games\\World of Warcraft" {args.command}')
+    if sys.platform == "win32":
+        os.system("")  # lets the Windows console show the colors in live mode
     {"import": cmd_import, "live": cmd_live}[args.command](args)
 
 
