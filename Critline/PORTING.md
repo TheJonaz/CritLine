@@ -58,9 +58,46 @@ heal from that event.
     group members' hits can't be told apart from yours.
   - **Ignore reactive damage** (on by default) skips non-physical, non-crit damage that lands within
     0.2 seconds of you taking a hit (Thorns, damage shields).
-  - Any value that the client marks secret (for example during boss encounters) is skipped.
+  - Any value that the client marks secret is skipped. Since WoW: Forever 1.60.1 (build 70790) the
+    `UNIT_COMBAT` amount is secret in combat, not only in boss encounters, and stays secret after
+    combat ends. The action, crit flag and school can still be read (checked in game on
+    build 70862). See damage meter records below.
+- **Damage meter records (`UnitCombat.lua`, since WoW: Forever 1.60.1).** When a fight had secret
+  `UNIT_COMBAT` values, Critline reads `C_DamageMeter` (damage done, current session) once the
+  addon combat restriction is lifted, the same way Details does. The damage meter only gives a total
+  per spell for the fight, with no hit count and no crit flag. The crit flag comes from the
+  `UNIT_COMBAT` hits on your target instead. So:
+  - A spell cast once in the fight (counted from `UNIT_SPELLCAST_SUCCEEDED`, including casts up to 3
+    seconds before combat) is recorded with its total as one normal hit.
+  - Auto Attack is recorded when the events on your target, minus your damaging casts, add up to one
+    swing.
+  - Without auto attack, more events on your target than damaging casts means DoT ticks or procs, and
+    nothing from that fight is recorded.
+  - Crit or normal: Auto Attack uses your physical hits, other spells use the hits of the school
+    learned for them (learned from fights where the spell was the only thing that hit). If those hits
+    disagree, or the school isn't known and the fight's hits disagree, the hit is skipped.
+  - Misses, dodges and parries on your target are not counted as events.
+  - Spells cast several times, channelled spells, spells with no cast (procs, DoTs) and your pet's
+    spells are skipped. Healing isn't recorded this way.
+  - Area spells cast once record their total over every mob they hit (known issue).
+  - Solo, PvE/PvP, tagged-mob and level filters use the target you had when you cast the spell.
+  - Each fight's result goes to `CritlineDiag.log` and `/cl debug`.
   - Mob, level and outdoor boss filters still apply. Aura filters and DoT/direct separation don't.
   - The attribution rules are the same as in Titan Panel [CritLine Forever] by The_Yonaz.
+- **Combat log file import (`LogImport.lua`, `tools/critline_log.py`).** The game still writes
+  `Logs/WoWCombatLog-*.txt` when you type `/combatlog`, with the spell ID, amount and crit flag of
+  every hit (checked on build 70862). `tools/critline_log.py` reads those files outside the game:
+  - `critline_log.py live` follows the newest file and prints each new record a few seconds after
+    the hit. CritLine's saved records (as of the last `/reload` or logout) are the baseline. It also
+    rewrites the import addon (below) at most every 5 seconds while new best hits come in.
+  - `critline_log.py import` writes the best hits per spell and target to the generated addon
+    `Critline_LogImport`. At login or `/reload` CritLine replays them through the same spell ID,
+    spell mapping, PvE/PvP, vulnerability and target filters as the combat log handler, without a
+    splash for each, and lists the new records in chat. Aura filters can't be applied afterwards.
+    Each import is merged once per character (`logImportID`).
+  - Only hits by the character that wrote the log and by its pet are used, so this works in groups.
+  - **Turn on the combat log file** (on by default, UNIT_COMBAT tracking only) starts the combat log
+    file at login, as `/combatlog` does, if it isn't on already.
 - **`/cl combatlog`** turns on forced combat log registration (applied after `/reload`). Use it to
   test if Blizzard relaxes the restriction, for example outside encounters. Type it again to turn it
   off.

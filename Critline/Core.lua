@@ -387,6 +387,12 @@ do
 			key = "unitCombatIgnoreReactive",
 		},
 		{
+			type = "CheckButton",
+			text = L["Turn on the combat log file"],
+			tooltip = L["Without the combat log, turn on the game's combat log file (like /combatlog) when you log in. tools/critline_log.py reads it to find your records."],
+			key = "unitCombatAutoLog",
+		},
+		{
 			newColumn = true,
 			type = "Section",
 			text = L["Tooltips"],
@@ -491,6 +497,8 @@ local defaults = {
 		-- WoW: Forever port: UNIT_COMBAT tracking
 		unitCombatSoloOnly = true,
 		unitCombatIgnoreReactive = true,
+		-- turn on the combat log file for tools/critline_log.py (LogImport.lua)
+		unitCombatAutoLog = true,
 		-- best guess per-spell records (UnitCombat.lua)
 		unitCombatPerSpell = false,
 		unitCombatKeepSchool = true,
@@ -678,6 +686,32 @@ local healEvents = {
 	SPELL_AURA_REFRESH = true,
 }
 
+-- the spell ID you know for a spell seen in the combat log (another rank of it, for example)
+function Critline:GetPlayerSpellID(spellID, spellName)
+	local cachedID = spellIDCache[spellID]
+	if cachedID then
+		return cachedID
+	elseif not IsPlayerSpell(spellID) then
+		local spellLink = GetSpellLink(spellName)
+		if spellLink then
+			local id = tonumber(spellLink:match("spell:(%d+)"))
+			if id and IsPlayerSpell(id) then
+				spellIDCache[spellID] = id
+				return id
+			end
+		end
+	else
+		-- cache either way so we don't have to check with IsPlayerSpell when we know that it is
+		spellIDCache[spellID] = spellID
+	end
+	return spellID
+end
+
+-- the spell ID a record is kept under, after the user's spell mappings
+function Critline:GetMappedSpellID(spellID)
+	return spellMappings[spellID] or spellID
+end
+
 function Critline:COMBAT_LOG_EVENT_UNFILTERED()
 	local timestamp, eventType, hideCaster, sourceGUID, sourceName, sourceFlags, sourceFlags2, destGUID, destName, destFlags, destFlags2,
 		arg12, arg13, arg14, arg15, arg16, arg17, arg18, arg19, arg20, arg21 = CombatLogGetCurrentEventInfo()
@@ -719,22 +753,7 @@ function Critline:COMBAT_LOG_EVENT_UNFILTERED()
 	local spellID, spellName, amount, resisted, critical = combatEvent(arg12, arg13, arg14, arg15, arg16, arg17, arg18, arg19, arg20, arg21)
 
 	local rawID = spellID
-	local cachedID = spellIDCache[spellID]
-	if cachedID then
-		spellID = cachedID
-	elseif not IsPlayerSpell(spellID) then
-		local spellLink = GetSpellLink(spellName)
-		if spellLink then
-			local id = tonumber(spellLink:match("spell:(%d+)"))
-			if id and IsPlayerSpell(id) then
-				spellIDCache[spellID] = id
-				spellID = id
-			end
-		end
-	else
-		-- cache either way so we don't have to check with IsPlayerSpell when we know that it is
-		spellIDCache[spellID] = spellID
-	end
+	spellID = self:GetPlayerSpellID(spellID, spellName)
 
 	-- if we don't have a destName (who we hit or healed) and we don't have a sourceName (us or our pets) then we leave
 	if not destName then
@@ -986,6 +1005,13 @@ function Critline:OpenConfig()
 end
 
 function Critline:NewRecord(tree, spellID, spellName, periodic, amount, critical, prevRecord, isFiltered)
+	-- records imported from combat log files are listed once afterwards, without a splash or sound each
+	if self.importedRecords then
+		if not isFiltered then
+			tinsert(self.importedRecords, format("%s%s %s", critical and "|cffff0000"..L["critical "].."|r" or "", self:GetFullSpellName(spellName, periodic, true), self:ShortenNumber(amount)))
+		end
+		return
+	end
 	callbacks:Fire("NewRecord", tree, spellID, spellName, periodic, amount, critical, prevRecord, isFiltered)
 
 	if isFiltered then

@@ -434,6 +434,14 @@ local auraTypes = {
 	DEBUFF = "HARMFUL",
 }
 
+-- WoW: Forever port: names and GUIDs of other units can be secret even out of combat; treat them as unknown
+local function readable(value)
+	if issecretvalue and issecretvalue(value) then
+		return nil
+	end
+	return value
+end
+
 function frame:ScanAuras()
 	-- WoW: Forever port: auras are secret in combat and even reading them errors; rescan when combat ends
 	if issecretvalue and InCombatLockdown() then return end
@@ -444,9 +452,8 @@ function frame:ScanAuras()
 			if not (ok and auraData) then break end
 			-- aura data is secret in combat on WoW: Forever; skip rather than error
 			if issecretvalue and issecretvalue(auraData.spellId) then break end
-			local source = auraData.sourceUnit
-			if issecretvalue and issecretvalue(source) then source = nil end
-			self:RegisterAura("self", auraData.spellId, auraData.name, auraType, source and UnitName(source), source and UnitGUID(source), UnitName("player"), UnitGUID("player"))
+			local source = readable(auraData.sourceUnit)
+			self:RegisterAura("self", auraData.spellId, readable(auraData.name) or tostring(auraData.spellId), auraType, source and readable(UnitName(source)), source and readable(UnitGUID(source)), readable(UnitName("player")), readable(UnitGUID("player")))
 		end
 	end
 	self:Update()

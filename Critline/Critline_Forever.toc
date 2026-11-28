@@ -27,6 +27,7 @@ Locales\zhTW.lua
 Templates.lua
 Core.lua
 UnitCombat.lua
+LogImport.lua
 
 SpellList.lua
 FilterCore.lua
