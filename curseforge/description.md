@@ -12,6 +12,12 @@
 
 ## How it works on WoW: Forever
 
+> **No live record messages in combat on WoW: Forever.** Since 1.60.1 Blizzard hides all combat values from
+> addons while you are in combat. CritLine can't see your hits as they happen, so the record message can't
+> pop up mid-fight. Instead it shows **right after combat**, when CritLine reads the game's damage meter. With
+> the combat log script below, the script shows new records live, and CritLine gets them at your next `/reload`. This is a Blizzard restriction, not a bug.
+> On Classic Era the combat log is still open, and records work live as before.
+
 WoW: Forever has the same addon restrictions as Midnight, so **addons can't read the combat log**. There are
 two ways to get records:
 
@@ -41,7 +47,7 @@ skipped, so records build up slowly this way. On clients where hit amounts are s
 - **Only record while solo** (on by default): in a group, your hits can't be told apart from your
   group's, so nothing is recorded.
 - **Ignore reactive damage** (on by default) skips Thorns and damage shield procs.
-- Values the game hides (for example during boss encounters) are skipped.
+- Values the game hides are skipped.
 
 If Blizzard reopens the combat log to addons, you can turn per-spell records back on with `/cl combatlog`.
 
