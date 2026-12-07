@@ -33,6 +33,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 -- Only load in Classic Era on Season of Discovery realms
 if WOW_PROJECT_ID == WOW_PROJECT_CLASSIC and C_Seasons.GetActiveSeason() ~= 2 then return end
+-- WoW: Forever port: Forever has neither the retail spec API nor GetActiveTalentGroup; don't load there
+if WOW_PROJECT_ID ~= WOW_PROJECT_MAINLINE and not GetActiveTalentGroup then return end
 
 local MAJOR, MINOR = "LibDualSpec-1.0", 24
 assert(LibStub, MAJOR.." requires LibStub")
