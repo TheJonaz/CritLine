@@ -1,5 +1,11 @@
 # Critline
 
+## Unreleased
+
+- WoW: Forever: crits of a spell are now recognised when a melee swing in the same fight did not crit (or the other way round), which skipped most rogue and warrior hits before ("can't tell if it was a crit"). An instant spell hits right when it is cast, while swings keep their own rhythm, so Critline now reads the crit from the hit that landed at the moment of the cast. If a swing lands at that same moment and only one of them crit, the hit is still skipped.
+- Fixed: on WoW: Forever an opener (Ambush, Cheap Shot, Charge) often hits before the game says combat has started, and Critline missed that hit. A crit opener could be recorded as a normal hit, and Auto Attack could be recorded with the wrong amount.
+- Spells that only deal damage over time (Rupture, Garrote, Rend, Corruption, Shadow Word: Pain and others) are no longer recorded on WoW: Forever, where their total over all ticks was stored as one hit.
+
 ## v4.8.0 (unofficial port for Classic Era, WoW: Forever and Midnight)
 
 - WoW: Forever 1.60.1 hides all combat values from addons in combat, not only in boss encounters, so Critline could no longer see your hits there. Critline now reads the game's damage meter after each fight instead. When a spell was cast only once in the fight, its damage is that one hit, and it is recorded. Auto Attack is recorded when it swung once. Hits from spells cast several times, channelled spells, DoTs and procs can't be told apart and are skipped, so records build up more slowly than before. Whether the hit was a crit is read from the hit itself, which the game still shows: the hit is stored as a crit or a normal hit, or skipped if Critline can't tell which hit was which (for example a spell and a melee swing of the same school, one crit and one not). Misses, dodges and parries no longer stop Auto Attack from being recorded. Only damage is recorded this way, not healing. Critline explains this in chat the first time it happens each session.

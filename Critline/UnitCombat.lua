@@ -388,8 +388,44 @@ local OPENER_WINDOW = 3
 -- give up waiting for the damage meter to open after this many seconds
 local MAX_WAIT = 20
 
+-- an instant spell's hit reaches your target this soon after the cast (it may also come just before it)
+local CAST_HIT_EARLY, CAST_HIT_LATE = 0.1, MELEE_WINDOW
+
+-- spells that only deal damage over time: their total is never one hit (any rank, matched by name)
+local PERIODIC_ONLY_IDS = {
+	1943, -- Rupture
+	703, -- Garrote
+	772, -- Rend
+	12721, -- Deep Wounds
+	1978, -- Serpent Sting
+	172, -- Corruption
+	980, -- Curse of Agony
+	603, -- Curse of Doom
+	18265, -- Siphon Life
+	589, -- Shadow Word: Pain
+	2944, -- Devouring Plague
+	5570, -- Insect Swarm
+}
+local periodicOnlyNames
+
+local function isPeriodicOnly(spellID)
+	if not periodicOnlyNames then
+		periodicOnlyNames = {}
+		for _, id in ipairs(PERIODIC_ONLY_IDS) do
+			local name = GetSpellName(id)
+			if name then
+				periodicOnlyNames[name] = true
+			end
+		end
+	end
+	local name = GetSpellName(spellID)
+	return name and periodicOnlyNames[name] or false
+end
+
 local fight -- data for the current fight
 local castLog = {} -- {time, spellID, target} for casts just before combat
+-- events on your target just before combat: an opener can hit before PLAYER_REGEN_DISABLED fires
+local targetLog = {}
 local channelled = {} -- spells seen channelling this session; they hit more than once per cast
 local waitTicker
 
@@ -420,11 +456,12 @@ end
 local function noteCast(spellID)
 	if AUTO_REPEAT_IDS[spellID] then return end
 	local target = targetInfo()
+	local now = GetTime()
 	if fight then
 		fight.casts[spellID] = (fight.casts[spellID] or 0) + 1
 		fight.castTargets[spellID] = target
+		fight.castTimes[spellID] = now
 	else
-		local now = GetTime()
 		while castLog[1] and now - castLog[1].time > OPENER_WINDOW do
 			tremove(castLog, 1)
 		end
@@ -432,27 +469,46 @@ local function noteCast(spellID)
 	end
 end
 
+-- add one event on your target to a fight's data
+local function addTargetEvent(data, ev)
+	if ev.secret then
+		data.secret = true
+	end
+	if ev.unknown then
+		data.events = data.events + 1
+		data.hitsUnknown = true
+		data.unknownTimes[#data.unknownTimes + 1] = ev.time
+	elseif ev.hit then
+		data.events = data.events + 1
+		data.hits[#data.hits + 1] = ev.hit
+	end
+	data.lastTarget = ev.target or data.lastTarget
+	if ev.grouped then
+		data.grouped = true
+	end
+end
+
 -- only the amount is secret on WoW: Forever 1.60.1; the action, crit flag and school can still be read
 local function noteTargetEvent(secret, action, flagText, schoolMask)
-	if not fight then return end
-	if secret then
-		fight.secret = true
-	end
+	local now = GetTime()
+	local ev = {time = now, secret = secret, target = targetInfo(), grouped = IsInGroup()}
 	if isSecret(action) then
-		fight.events = fight.events + 1
-		fight.hitsUnknown = true
+		ev.unknown = true
 	elseif action == "WOUND" then
 		-- misses, dodges and parries deal no damage and don't count
-		fight.events = fight.events + 1
 		if isSecret(flagText, schoolMask) then
-			fight.hitsUnknown = true
+			ev.unknown = true
 		else
-			fight.hits[#fight.hits + 1] = {crit = flagText == "CRITICAL", school = schoolMask}
+			ev.hit = {crit = flagText == "CRITICAL", school = schoolMask, time = now}
 		end
 	end
-	fight.lastTarget = targetInfo() or fight.lastTarget
-	if IsInGroup() then
-		fight.grouped = true
+	if fight then
+		addTargetEvent(fight, ev)
+	else
+		while targetLog[1] and now - targetLog[1].time > OPENER_WINDOW do
+			tremove(targetLog, 1)
+		end
+		targetLog[#targetLog + 1] = ev
 	end
 end
 
@@ -506,6 +562,39 @@ local function hitWasCrit(data, spellID)
 	local crit
 	for _, hit in ipairs(data.hits) do
 		if not school or hit.school == school then
+			if crit == nil then
+				crit = hit.crit
+			elseif crit ~= hit.crit then
+				return
+			end
+		end
+	end
+	return crit
+end
+
+-- the spell takes time to cast, so it may fly to the target and land later than an instant hit
+local function hasCastTime(spellID)
+	local ok, info = pcall(C_Spell.GetSpellInfo, spellID)
+	local castTime = ok and type(info) == "table" and readable(info.castTime)
+	return type(castTime) == "number" and castTime > 0
+end
+
+-- was the hit that landed when this spell was cast a crit? true or false, or nil if that can't be told
+-- An instant spell hits right as it is cast, while your swings keep their own rhythm, so the hit at that
+-- moment is the spell's. Should a swing land at the same moment, the two must agree on the crit.
+local function castHitCrit(data, spellID)
+	local castTime = data.castTimes[spellID]
+	if not castTime then return end
+	local school = AUTO_REPEAT_IDS[spellID] and 1 or learnedSchool(spellID, "dmg")
+	-- a spell in flight would land later; without its school, a swing at the cast could be taken for it
+	if not school and hasCastTime(spellID) then return end
+	local from, to = castTime - CAST_HIT_EARLY, castTime + CAST_HIT_LATE
+	for _, t in ipairs(data.unknownTimes) do
+		if t >= from and t <= to then return end
+	end
+	local crit
+	for _, hit in ipairs(data.hits) do
+		if hit.time >= from and hit.time <= to and (not school or hit.school == school) then
 			if crit == nil then
 				crit = hit.crit
 			elseif crit ~= hit.crit then
@@ -592,8 +681,16 @@ local function readMeter(data)
 			end
 		elseif channelled[spellID] then
 			add(spellID, format("%d, channelled, skipped", total))
+		elseif isPeriodicOnly(spellID) then
+			add(spellID, format("%d, damage over time, skipped", total))
 		elseif data.casts[spellID] == 1 then
-			add(spellID, format("%d: %s", total, storeMeterHit(spellID, total, data.castTargets[spellID] or data.lastTarget, hitWasCrit(data, spellID))))
+			-- the hit at the moment of the cast tells; else all hits of the spell's school must agree
+			local critical, how = castHitCrit(data, spellID), " (hit at the cast)"
+			if critical == nil then
+				critical, how = hitWasCrit(data, spellID), ""
+			end
+			local result = storeMeterHit(spellID, total, data.castTargets[spellID] or data.lastTarget, critical)
+			add(spellID, format("%d: %s%s", total, result, critical ~= nil and result:find("^recorded") and how or ""))
 		elseif data.casts[spellID] then
 			add(spellID, format("%d over %d casts, skipped", total, data.casts[spellID]))
 		else
@@ -635,15 +732,22 @@ function module:PLAYER_REGEN_DISABLED()
 		waitTicker:Cancel()
 		waitTicker = nil
 	end
-	fight = {casts = {}, castTargets = {}, events = 0, hits = {}}
+	fight = {casts = {}, castTargets = {}, castTimes = {}, events = 0, hits = {}, unknownTimes = {}}
 	local now = GetTime()
 	for _, cast in ipairs(castLog) do
 		if now - cast.time <= OPENER_WINDOW then
 			fight.casts[cast.spellID] = (fight.casts[cast.spellID] or 0) + 1
 			fight.castTargets[cast.spellID] = cast.target
+			fight.castTimes[cast.spellID] = cast.time
 		end
 	end
 	wipe(castLog)
+	for _, ev in ipairs(targetLog) do
+		if now - ev.time <= OPENER_WINDOW then
+			addTargetEvent(fight, ev)
+		end
+	end
+	wipe(targetLog)
 end
 
 function module:PLAYER_REGEN_ENABLED()
